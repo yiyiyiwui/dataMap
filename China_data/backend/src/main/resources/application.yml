@@ -1,0 +1,66 @@
+server:
+  port: 9999
+  servlet:
+    encoding:
+      charset: UTF-8
+      force: true
+
+spring:
+  application:
+    name: china-data
+  datasource:
+    driver-class-name: org.sqlite.JDBC
+    # 优先用环境变量 CHINA_DATA_DB(绝对路径);否则用相对当前工作目录的 ./data/china_data.db
+    # 这样不管在哪启动,db 都在"启动目录/data/" 下,不会因 IDE 工作目录漂移
+    url: jdbc:sqlite:${CHINA_DATA_DB:./data/china_data.db}?journal_mode=WAL&synchronous=NORMAL&foreign_keys=ON
+    username:
+    password:
+    hikari:
+      maximum-pool-size: 1            # SQLite 单写
+      minimum-idle: 1
+      connection-test-query: SELECT 1
+  servlet:
+    multipart:
+      enabled: true
+      max-file-size: 20MB
+      max-request-size: 25MB
+  mvc:
+    pathmatch:
+      matching-strategy: ant_path_matcher
+  web:
+    resources:
+      static-locations: classpath:/static/,classpath:/public/,file:./static/
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+    log-impl: org.apache.ibatis.logging.nologging.NoLoggingImpl
+  mapper-locations: classpath:/mapper/**/*.xml
+  global-config:
+    db-config:
+      id-type: auto
+
+china-data:
+  storage:
+    photo-dir: ${CHINA_DATA_PHOTO_DIR:../data/photos}
+  geo:
+    upstream: https://geo.datav.aliyun.com/areas_v3/bound/{adcode}_full.json
+    timeout-seconds: 15
+  weather:
+    # 默认 open-meteo:免费、无需 key、数据源 DWD/NOAA 等真实气象局
+    # 可选:openweather(需 key)/ qweather(需 key)/ mock(内置假数据)
+    provider: ${WEATHER_PROVIDER:open-meteo}
+    api-key:  ${WEATHER_API_KEY:}
+    cache-ttl-seconds: 60
+  security:
+    jwt:
+      secret: ${JWT_SECRET:china-data-platform-default-secret-please-override-in-production-environment}
+      expire-seconds: 604800       # 7 天
+    default-admin:
+      username: admin
+      password: admin123
+
+logging:
+  level:
+    root: INFO
+    com.chinadata: DEBUG

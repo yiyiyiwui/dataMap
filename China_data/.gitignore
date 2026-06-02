@@ -1,0 +1,5 @@
+/data/*.db-shm
+/data/*.db-wal
+/data/photos/
+node_modules/
+target/

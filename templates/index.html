@@ -1,0 +1,1284 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>全国信息查看平台</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="/static/common.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: hidden;
+    font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+    color: #c8e6ff;
+    background:
+      radial-gradient(ellipse at 20% 0%, rgba(0,120,200,.25), transparent 60%),
+      radial-gradient(ellipse at 80% 100%, rgba(0,80,180,.25), transparent 60%),
+      linear-gradient(180deg, #04122b 0%, #020816 100%);
+  }
+  header {
+    height: 80px; position: relative; display: flex; align-items: center;
+    justify-content: center;
+    background: linear-gradient(180deg, rgba(0,80,160,.35), transparent);
+    border-bottom: 1px solid rgba(0,200,255,.15);
+    z-index: 50;
+  }
+  header h1 {
+    font-size: 28px; letter-spacing: 8px; font-weight: 700;
+    background: linear-gradient(180deg, #fff 0%, #5fc8ff 100%);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+    text-shadow: 0 0 30px rgba(0,200,255,.4);
+  }
+  header h1::before, header h1::after {
+    content: ''; display: inline-block; vertical-align: middle;
+    width: 60px; height: 2px; margin: 0 20px;
+    background: linear-gradient(90deg, transparent, #00f0ff);
+  }
+  header h1::after { background: linear-gradient(90deg, #00f0ff, transparent); }
+  .clock {
+    position: absolute; left: 30px; top: 50%; transform: translateY(-50%);
+    font-size: 14px; color: #7fb8e8;
+  }
+  .clock b { color: #00f0ff; font-size: 18px; font-weight: 500; margin-right: 8px; }
+  .header-actions {
+    position: absolute; right: 30px; top: 50%; transform: translateY(-50%);
+    display: flex; gap: 12px; align-items: center;
+  }
+  .header-btn, .admin-btn {
+    padding: 10px 22px; border: 1px solid rgba(0,240,255,.4);
+    background: linear-gradient(135deg, rgba(0,150,255,.15), rgba(0,80,200,.05));
+    color: #00f0ff; text-decoration: none; font-size: 14px; letter-spacing: 2px;
+    border-radius: 4px; transition: all .3s; cursor: pointer;
+    box-shadow: 0 0 15px rgba(0,200,255,.15) inset;
+    font-family: inherit;
+  }
+  .header-btn:hover, .admin-btn:hover {
+    background: rgba(0,200,255,.2); color: #fff;
+    box-shadow: 0 0 20px rgba(0,240,255,.6);
+  }
+  .seed-badge {
+    position: absolute; right: 30px; top: 78px;
+    padding: 4px 10px; background: rgba(255,184,77,.18);
+    border: 1px solid rgba(255,184,77,.4); border-radius: 3px;
+    color: #ffb84d; font-size: 12px; letter-spacing: 1px;
+    z-index: 50; display: none;
+  }
+  .seed-badge.show { display: block; }
+
+  main {
+    display: grid; grid-template-columns: 320px 1fr 320px;
+    gap: 16px; padding: 16px; height: calc(100vh - 80px);
+  }
+  .panel {
+    background: linear-gradient(180deg, rgba(0,60,120,.3), rgba(0,30,80,.15));
+    border: 1px solid rgba(0,200,255,.2);
+    border-radius: 4px; padding: 16px; position: relative;
+    backdrop-filter: blur(4px);
+  }
+  .panel::before, .panel::after {
+    content: ''; position: absolute; width: 12px; height: 12px;
+    border: 2px solid #00f0ff;
+  }
+  .panel::before { top: -1px; left: -1px; border-right: 0; border-bottom: 0; }
+  .panel::after { bottom: -1px; right: -1px; border-left: 0; border-top: 0; }
+  .panel h3 {
+    font-size: 16px; padding-bottom: 10px; margin-bottom: 14px;
+    color: #fff; letter-spacing: 2px;
+    border-bottom: 1px dashed rgba(0,200,255,.3);
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .panel h3::before {
+    content: '▎'; color: #00f0ff; margin-right: 6px;
+    text-shadow: 0 0 10px #00f0ff;
+  }
+  .panel h3 .h3-action {
+    font-size: 12px; padding: 3px 10px; cursor: pointer;
+    background: rgba(0,200,255,.18); color: #00f0ff;
+    border: 1px solid rgba(0,240,255,.45); border-radius: 3px;
+    letter-spacing: 0; font-weight: normal; transition: all .2s;
+  }
+  .panel h3 .h3-action::before { content: ''; }
+  .panel h3 .h3-action:hover {
+    background: rgba(0,240,255,.3); color: #fff;
+    box-shadow: 0 0 12px rgba(0,240,255,.4);
+  }
+  .left-col, .right-col { display: flex; flex-direction: column; gap: 16px; overflow: hidden; }
+  .center-col { display: flex; flex-direction: column; gap: 12px; overflow: hidden; }
+
+  .breadcrumb {
+    display: flex; align-items: center; gap: 6px; padding: 10px 16px;
+    background: rgba(0,40,100,.4); border: 1px solid rgba(0,200,255,.2);
+    border-radius: 4px; flex-wrap: wrap; min-height: 44px;
+  }
+  .breadcrumb .crumb {
+    padding: 4px 12px; border-radius: 3px; cursor: pointer;
+    background: rgba(0,150,255,.15); color: #c8e6ff; font-size: 13px;
+    border: 1px solid rgba(0,200,255,.25); transition: all .2s;
+  }
+  .breadcrumb .crumb:hover { background: rgba(0,200,255,.3); color: #fff; }
+  .breadcrumb .crumb.current { background: rgba(0,240,255,.3); color: #fff;
+    box-shadow: 0 0 10px rgba(0,240,255,.4); cursor: default; }
+  .breadcrumb .sep { color: #5fc8ff; opacity: .6; }
+  .back-btn {
+    margin-left: auto; padding: 4px 14px; cursor: pointer;
+    background: rgba(255,150,0,.15); color: #ffb84d; font-size: 13px;
+    border: 1px solid rgba(255,180,80,.4); border-radius: 3px;
+  }
+  .back-btn:hover { background: rgba(255,180,80,.3); color: #fff; }
+  .back-btn[disabled] { opacity: .35; cursor: not-allowed; }
+
+  #stageBox {
+    flex: 1; background: rgba(0,30,80,.2);
+    border: 1px solid rgba(0,200,255,.2); border-radius: 4px;
+    position: relative; overflow: hidden;
+  }
+  #map, #leafletBox {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+  }
+  #leafletBox { display: none; background: #eaeef3; }
+  #leafletBox.show { display: block; }
+  /* Leaflet 控件适配（保留高德底图原色） */
+  #leafletBox .leaflet-control-zoom a {
+    background: rgba(255,255,255,.95) !important;
+    color: #0353a4 !important;
+    border: 1px solid rgba(0,150,255,.35) !important;
+    box-shadow: 0 2px 6px rgba(0,0,0,.15);
+  }
+  #leafletBox .leaflet-control-zoom a:hover {
+    background: #1890ff !important; color: #fff !important;
+  }
+  #leafletBox .leaflet-control-attribution {
+    background: rgba(255,255,255,.85) !important; color: #555 !important;
+    font-size: 10px; border-top-left-radius: 4px;
+    padding: 2px 8px !important;
+  }
+  #leafletBox .leaflet-control-attribution a { color: #1890ff !important; }
+  #leafletBox .map-empty {
+    position: absolute; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; color: #5fc8ff;
+    font-size: 14px; letter-spacing: 2px; background: rgba(4,18,43,.85);
+    z-index: 1000;
+  }
+  #leafletBox .map-empty .ico { font-size: 56px; margin-bottom: 14px; opacity: .5; }
+  #leafletBox .map-empty .hint { color: #7fb8e8; font-size: 12px; margin-top: 10px;
+    letter-spacing: 1px; opacity: .8; }
+  /* 自定义 marker */
+  .pin-marker {
+    width: 36px; height: 36px; position: relative;
+  }
+  .pin-marker .pin-body {
+    width: 30px; height: 30px; border-radius: 50% 50% 50% 0;
+    background: linear-gradient(135deg, #00f0ff, #1976d2);
+    transform: rotate(-45deg); position: absolute; left: 3px; top: 0;
+    box-shadow: 0 0 20px rgba(0,240,255,.7);
+    border: 2px solid #fff;
+  }
+  .pin-marker .pin-dot {
+    width: 10px; height: 10px; background: #fff; border-radius: 50%;
+    position: absolute; left: 13px; top: 8px;
+  }
+  .pin-marker::after {
+    content: ''; position: absolute; left: 8px; top: 30px;
+    width: 20px; height: 6px; border-radius: 50%;
+    background: rgba(0,240,255,.4); filter: blur(3px);
+    animation: pin-pulse 1.8s ease-out infinite;
+  }
+  @keyframes pin-pulse {
+    0%,100% { opacity: .8; transform: scaleX(1); }
+    50% { opacity: .3; transform: scaleX(1.4); }
+  }
+
+  .loading {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: rgba(0,10,30,.5); color: #00f0ff; font-size: 16px;
+    letter-spacing: 4px; z-index: 1500; backdrop-filter: blur(2px);
+  }
+  .loading.hidden { display: none; }
+  .loading::before {
+    content: ''; width: 20px; height: 20px; margin-right: 12px;
+    border: 2px solid #00f0ff; border-top-color: transparent; border-radius: 50%;
+    animation: spin 1s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .stat-card {
+    padding: 14px; text-align: center; border-radius: 3px;
+    background: linear-gradient(135deg, rgba(0,150,255,.18), rgba(0,80,200,.08));
+    border: 1px solid rgba(0,200,255,.25);
+  }
+  .stat-card .num {
+    display: block; font-size: 26px; color: #00f0ff; font-weight: 600;
+    text-shadow: 0 0 10px rgba(0,240,255,.6);
+    font-family: "Consolas", "DIN", monospace;
+  }
+  .stat-card .label { font-size: 12px; color: #7fb8e8; margin-top: 4px; letter-spacing: 1px; }
+
+  .info-list { list-style: none; }
+  .info-list li {
+    padding: 8px 4px; border-bottom: 1px dashed rgba(0,200,255,.15);
+    font-size: 13px; display: flex; justify-content: space-between; gap: 12px;
+  }
+  .info-list li .k { color: #7fb8e8; flex-shrink: 0; }
+  .info-list li .v { color: #fff; text-align: right; word-break: break-all; }
+  .info-list li:last-child { border-bottom: 0; }
+  .empty-tip { color: #5a87b8; text-align: center; padding: 30px 10px;
+    font-size: 13px; font-style: italic; display: block !important; }
+
+  .rank-list { list-style: none; max-height: 100%; overflow-y: auto; }
+  .rank-list li {
+    display: flex; align-items: center; padding: 8px 4px; font-size: 13px;
+    border-bottom: 1px dashed rgba(0,200,255,.12); cursor: pointer;
+    transition: background .2s; gap: 10px;
+  }
+  .rank-list li:hover { background: rgba(0,200,255,.1); }
+  .rank-list .rank-no {
+    width: 22px; height: 22px; line-height: 22px; text-align: center;
+    background: rgba(0,150,255,.2); color: #00f0ff; border-radius: 2px;
+    font-size: 12px; font-weight: 600;
+  }
+  .rank-list li:nth-child(1) .rank-no { background: #ff4d4f; color: #fff; }
+  .rank-list li:nth-child(2) .rank-no { background: #fa8c16; color: #fff; }
+  .rank-list li:nth-child(3) .rank-no { background: #faad14; color: #fff; }
+  .rank-list .rank-name { flex: 1; color: #c8e6ff; }
+  .rank-list .rank-val { color: #00f0ff; font-family: monospace; font-size: 12px; }
+
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-thumb { background: rgba(0,200,255,.3); border-radius: 3px; }
+  ::-webkit-scrollbar-track { background: rgba(0,30,80,.3); }
+
+  .panel.flex-fill { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+  .panel.flex-fill .scroll-area { flex: 1; overflow-y: auto; }
+
+  /* ============================================================
+     详情抽屉（右侧滑入）
+     ============================================================ */
+  .drawer-backdrop {
+    position: fixed; inset: 80px 0 0 0;
+    background: rgba(2, 8, 22, 0); pointer-events: none;
+    transition: background .35s; z-index: 2000;
+  }
+  .drawer-backdrop.show {
+    background: rgba(2, 8, 22, .45); pointer-events: auto;
+    backdrop-filter: blur(2px);
+  }
+
+  .drawer {
+    position: fixed; top: 80px; right: 0; bottom: 0;
+    width: clamp(460px, 56vw, 760px);
+    background: linear-gradient(170deg,
+      rgba(8, 28, 60, .96) 0%,
+      rgba(4, 14, 36, .98) 50%,
+      rgba(2, 8, 22, .99) 100%);
+    border-left: 1px solid rgba(0, 240, 255, .25);
+    box-shadow: -20px 0 60px rgba(0, 180, 255, .15),
+                -1px 0 0 rgba(0, 240, 255, .25),
+                inset 1px 0 0 rgba(255, 255, 255, .03);
+    transform: translateX(110%);
+    transition: transform .4s cubic-bezier(.16, 1, .3, 1);
+    z-index: 2001; display: flex; flex-direction: column;
+    overflow: hidden;
+  }
+  .drawer.open { transform: translateX(0); }
+  .drawer::before {
+    /* 左侧光晕条 */
+    content: ''; position: absolute; top: 30%; left: -1px;
+    width: 2px; height: 40%;
+    background: linear-gradient(180deg, transparent, #00f0ff, transparent);
+    box-shadow: 0 0 20px #00f0ff;
+  }
+  .drawer::after {
+    /* 右上角 + 右下角装饰 */
+    content: ''; position: absolute; top: 0; right: 0;
+    width: 80px; height: 80px;
+    background:
+      linear-gradient(225deg, rgba(0,240,255,.12), transparent 60%),
+      linear-gradient(180deg, rgba(0,240,255,.4), transparent) right top/2px 30px no-repeat,
+      linear-gradient(90deg, rgba(0,240,255,.4), transparent) right top/30px 2px no-repeat;
+    pointer-events: none;
+  }
+
+  .drawer-head {
+    padding: 22px 28px 18px;
+    border-bottom: 1px solid rgba(0, 200, 255, .15);
+    position: relative; flex-shrink: 0;
+    background: linear-gradient(135deg,
+      rgba(0, 100, 200, .15), rgba(0, 60, 140, .05));
+  }
+  .drawer-head .badge-area {
+    display: flex; align-items: center; gap: 10px; margin-bottom: 8px;
+    font-size: 11px; color: #5fc8ff; letter-spacing: 2px;
+  }
+  .drawer-head .badge-area .lv-tag {
+    padding: 2px 10px; background: rgba(0,200,255,.15);
+    border: 1px solid rgba(0,240,255,.3); border-radius: 2px;
+    color: #00f0ff;
+  }
+  .drawer-head .badge-area .ad-tag {
+    color: #7fb8e8; font-family: monospace;
+  }
+  .drawer-head h2 {
+    font-size: 26px; font-weight: 700; color: #fff;
+    letter-spacing: 2px;
+    background: linear-gradient(180deg, #fff, #9ad8ff);
+    -webkit-background-clip: text; background-clip: text;
+    color: transparent;
+    text-shadow: 0 0 30px rgba(0,200,255,.5);
+  }
+  .drawer-head .crumb-line {
+    margin-top: 8px; font-size: 12px; color: #7fb8e8; letter-spacing: 1px;
+  }
+  .drawer-head .crumb-line .sep { color: #00f0ff; opacity: .5; margin: 0 6px; }
+  .drawer-close {
+    position: absolute; top: 22px; right: 24px;
+    width: 32px; height: 32px; cursor: pointer; padding: 0;
+    background: rgba(0,30,80,.6); color: #7fb8e8;
+    border: 1px solid rgba(0,200,255,.3); border-radius: 50%;
+    font-size: 18px; line-height: 1; transition: all .2s;
+  }
+  .drawer-close:hover {
+    background: rgba(255,77,79,.3); color: #fff;
+    border-color: rgba(255,77,79,.6);
+  }
+
+  .drawer-tabs {
+    display: flex; gap: 4px; padding: 12px 24px 0;
+    overflow-x: auto; flex-shrink: 0; position: relative;
+    border-bottom: 1px solid rgba(0, 200, 255, .12);
+  }
+  .drawer-tabs::-webkit-scrollbar { height: 4px; }
+  .drawer-tab {
+    padding: 9px 18px; cursor: pointer; flex-shrink: 0;
+    font-size: 13px; color: #7fb8e8; letter-spacing: 1px;
+    background: transparent; border: 0;
+    border-bottom: 2px solid transparent;
+    transition: all .2s; font-family: inherit;
+    position: relative;
+  }
+  .drawer-tab:hover { color: #c8e6ff; }
+  .drawer-tab.active {
+    color: #fff;
+    border-bottom-color: #00f0ff;
+    text-shadow: 0 0 12px rgba(0,240,255,.6);
+  }
+  .drawer-tab .count {
+    display: inline-block; min-width: 18px; padding: 0 6px;
+    background: rgba(0,240,255,.2); color: #00f0ff;
+    border-radius: 9px; font-size: 11px; margin-left: 6px;
+    font-family: monospace;
+  }
+  .drawer-tab.active .count { background: rgba(0,240,255,.45); color: #fff; }
+  .drawer-tab.empty { opacity: .5; }
+
+  .drawer-body {
+    flex: 1; overflow-y: auto;
+    padding: 18px 24px 24px;
+  }
+
+  /* 区域信息卡（首屏） */
+  .info-cards {
+    display: grid; grid-template-columns: repeat(2, 1fr);
+    gap: 12px; margin-bottom: 18px;
+  }
+  .info-card {
+    padding: 14px 16px;
+    background: linear-gradient(135deg, rgba(0,120,255,.12), rgba(0,60,160,.05));
+    border: 1px solid rgba(0,200,255,.25);
+    border-radius: 5px; position: relative;
+  }
+  .info-card::before {
+    content: ''; position: absolute; left: 0; top: 14px; bottom: 14px;
+    width: 3px; background: linear-gradient(180deg, #00f0ff, transparent);
+    border-radius: 0 2px 2px 0;
+  }
+  .info-card .ic-k { color: #7fb8e8; font-size: 11px; letter-spacing: 1px; margin-bottom: 4px; }
+  .info-card .ic-v {
+    color: #fff; font-size: 16px; font-weight: 500;
+    font-family: "Consolas", "DIN", monospace;
+    word-break: break-all; line-height: 1.4;
+  }
+  .info-card.long .ic-v { font-size: 13px; font-weight: 400; }
+
+  /* 分类条目卡片 */
+  .entry-list { display: flex; flex-direction: column; gap: 12px; }
+  .entry-card {
+    background: linear-gradient(180deg, rgba(0,40,100,.4), rgba(0,20,60,.25));
+    border: 1px solid rgba(0,200,255,.22);
+    border-radius: 6px; padding: 18px 20px;
+    position: relative; overflow: hidden;
+    transition: all .25s;
+  }
+  .entry-card::before {
+    content: ''; position: absolute; left: 0; top: 0; bottom: 0;
+    width: 3px; background: linear-gradient(180deg, #00f0ff, transparent 70%);
+  }
+  .entry-card:hover {
+    border-color: rgba(0,240,255,.5);
+    box-shadow: 0 0 24px rgba(0,200,255,.15);
+    transform: translateY(-1px);
+  }
+  .entry-card h4 {
+    color: #00f0ff; font-size: 16px; font-weight: 600;
+    letter-spacing: 1px; margin-bottom: 10px;
+    text-shadow: 0 0 12px rgba(0,240,255,.4);
+  }
+  .entry-card h4::before { content: '◆ '; opacity: .6; font-size: 11px; }
+  .entry-card p {
+    color: #c8e6ff; font-size: 13px; line-height: 1.8;
+    white-space: pre-wrap; word-break: break-word;
+  }
+  .entry-card .photos {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(80px, 1fr));
+    gap: 8px; margin-top: 14px;
+  }
+  .entry-card .photos img {
+    width: 100%; aspect-ratio: 1; object-fit: cover;
+    border-radius: 4px; border: 1px solid rgba(0,200,255,.3);
+    cursor: zoom-in; transition: transform .15s, border-color .15s;
+  }
+  .entry-card .photos img:hover {
+    transform: scale(1.06); border-color: #00f0ff;
+    box-shadow: 0 0 12px rgba(0,240,255,.5);
+  }
+
+  .drawer-empty {
+    padding: 70px 30px; text-align: center; color: #5a87b8;
+    font-size: 13px; font-style: italic;
+  }
+  .drawer-empty .ico {
+    font-size: 56px; display: block; margin-bottom: 14px;
+    opacity: .35; filter: drop-shadow(0 0 12px rgba(0,200,255,.3));
+  }
+  .drawer-empty a {
+    color: #00f0ff; text-decoration: none;
+    border-bottom: 1px dashed #00f0ff;
+  }
+
+  /* Lightbox */
+  .lightbox {
+    position: fixed; inset: 0; background: rgba(0,8,24,.95);
+    display: none; align-items: center; justify-content: center; z-index: 9999;
+    cursor: zoom-out; backdrop-filter: blur(8px);
+  }
+  .lightbox.show { display: flex; }
+  .lightbox img {
+    max-width: 92vw; max-height: 88vh;
+    box-shadow: 0 0 60px rgba(0,200,255,.4);
+    border: 1px solid rgba(0,240,255,.3); cursor: default;
+  }
+  .lightbox-close, .lightbox-nav {
+    position: fixed; background: rgba(0,200,255,.15); color: #00f0ff;
+    border: 1px solid rgba(0,240,255,.4);
+    border-radius: 50%; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .lightbox-close { top: 20px; right: 30px; width: 40px; height: 40px; font-size: 22px; }
+  .lightbox-nav { top: 50%; transform: translateY(-50%); width: 48px; height: 48px; font-size: 28px; }
+  .lightbox-prev { left: 30px; }
+  .lightbox-next { right: 30px; }
+  .lightbox-nav:hover, .lightbox-close:hover { background: rgba(0,240,255,.35); color: #fff; }
+  .lightbox-caption {
+    position: fixed; bottom: 30px; left: 50%; transform: translateX(-50%);
+    background: rgba(0,30,80,.85); color: #fff; padding: 8px 16px;
+    border-radius: 4px; font-size: 13px;
+    border: 1px solid rgba(0,200,255,.3);
+  }
+</style>
+</head>
+<body>
+  <header>
+    <div class="clock">
+      <b id="clockTime">--:--:--</b>
+      <span id="clockDate">----年--月--日</span>
+    </div>
+    <h1>全国信息查看平台</h1>
+    <div class="header-actions">
+      <button class="header-btn" id="reloadBtn" type="button" title="刷新数据">🔄 刷新</button>
+      <a href="/admin" class="admin-btn">⚙ 后台管理</a>
+    </div>
+  </header>
+  <div class="seed-badge" id="seedBadge"></div>
+
+  <main>
+    <div class="left-col">
+      <div class="panel">
+        <h3>
+          <span id="statTitle">区域概览</span>
+        </h3>
+        <div class="stat-grid" id="statGrid"></div>
+      </div>
+      <div class="panel flex-fill">
+        <h3>
+          当前区域信息
+          <span class="h3-action" id="openDetailBtn" title="打开详情面板">📋 详情</span>
+        </h3>
+        <div class="scroll-area">
+          <ul class="info-list" id="infoList"></ul>
+        </div>
+      </div>
+    </div>
+
+    <div class="center-col">
+      <nav class="breadcrumb" id="breadcrumb"></nav>
+      <div id="stageBox">
+        <div id="map"></div>
+        <div id="leafletBox"></div>
+        <div class="loading hidden" id="loading">加载中</div>
+      </div>
+    </div>
+
+    <div class="right-col">
+      <div class="panel">
+        <h3>下级区域</h3>
+        <div class="scroll-area" style="max-height: 200px; overflow-y: auto;">
+          <ul class="rank-list" id="childList"></ul>
+        </div>
+      </div>
+      <div class="panel flex-fill">
+        <h3>统计排行 TOP10</h3>
+        <select id="metricSelect" style="width: 100%; padding: 6px; margin-bottom: 10px;
+          background: rgba(0,40,100,.5); color: #00f0ff;
+          border: 1px solid rgba(0,200,255,.3); border-radius: 3px;">
+          <option value="">— 选择统计字段 —</option>
+        </select>
+        <div class="scroll-area">
+          <ul class="rank-list" id="rankList"></ul>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- 详情抽屉 -->
+  <div class="drawer-backdrop" id="drawerBackdrop"></div>
+  <aside class="drawer" id="drawer">
+    <div class="drawer-head">
+      <div class="badge-area">
+        <span class="lv-tag" id="drawerLv">—</span>
+        <span class="ad-tag" id="drawerAd">—</span>
+      </div>
+      <h2 id="drawerTitle">区域详情</h2>
+      <div class="crumb-line" id="drawerCrumb"></div>
+      <button class="drawer-close" type="button" onclick="closeDrawer()">×</button>
+    </div>
+    <nav class="drawer-tabs" id="drawerTabs"></nav>
+    <div class="drawer-body" id="drawerBody"></div>
+  </aside>
+
+  <!-- Lightbox -->
+  <div class="lightbox" id="lightbox" onclick="closeLightbox()">
+    <button class="lightbox-close" onclick="event.stopPropagation();closeLightbox()">×</button>
+    <button class="lightbox-nav lightbox-prev" onclick="event.stopPropagation();navLightbox(-1)">‹</button>
+    <button class="lightbox-nav lightbox-next" onclick="event.stopPropagation();navLightbox(1)">›</button>
+    <img id="lightboxImg" onclick="event.stopPropagation()">
+    <div class="lightbox-caption" id="lightboxCaption"></div>
+  </div>
+
+<script>
+/* ============================================================
+   状态
+   ============================================================ */
+let DATA = {};
+let path = ['100000'];
+let pathNames = ['中国'];
+let currentChart = null;
+let leafletMap = null, leafletMarker = null;
+let _currentGeo = null, _currentIsLeaf = false, _currentUserNode = null;
+let _drawerOpen = false, _currentTab = '__info__';   // __info__ = 基本信息卡（首屏 tab）
+let _lightbox = null;
+
+const $ = id => document.getElementById(id);
+
+/* ============================================================
+   启动
+   ============================================================ */
+async function boot() {
+  showLoading(true);
+  currentChart = echarts.init($('map'));
+  window.addEventListener('resize', () => {
+    currentChart && currentChart.resize();
+    if (leafletMap) leafletMap.invalidateSize();
+  });
+
+  await AppData.loadDataAsync();
+  DATA = AppData.loadData();
+
+  $('reloadBtn').onclick = async () => {
+    showLoading(true);
+    await AppData.loadDataAsync();
+    DATA = AppData.loadData();
+    await render();
+  };
+  $('openDetailBtn').onclick = () => openDrawer();
+  $('metricSelect').onchange = () => {
+    if (_currentGeo && !_currentIsLeaf) updateMapMetric(_currentGeo);
+    renderRank();
+  };
+  $('drawerBackdrop').onclick = closeDrawer;
+
+  tickClock(); setInterval(tickClock, 1000);
+  pollSeed();
+  await render();
+}
+
+function tickClock() {
+  const d = new Date();
+  const pad = n => String(n).padStart(2, '0');
+  $('clockTime').textContent = `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  $('clockDate').textContent = `${d.getFullYear()}年${pad(d.getMonth()+1)}月${pad(d.getDate())}日`;
+}
+
+function showLoading(v) { $('loading').classList.toggle('hidden', !v); }
+
+async function pollSeed() {
+  const badge = $('seedBadge');
+  const check = async () => {
+    try {
+      const s = await AppData.seedStatus();
+      if (['province', 'city', 'county'].includes(s.phase)) {
+        badge.textContent = `⏳ ${s.message || s.phase}（${s.done}/${s.total}）`;
+        badge.classList.add('show');
+        setTimeout(check, 1500);
+      } else if (s.phase === 'done' && Date.now() - (s.finished_at || 0) < 6000) {
+        badge.textContent = '✓ ' + (s.message || '加载完成');
+        badge.classList.add('show');
+        await AppData.loadDataAsync();
+        DATA = AppData.loadData();
+        renderStats();
+        setTimeout(() => badge.classList.remove('show'), 4000);
+      }
+    } catch (e) {}
+  };
+  check();
+}
+
+/* ============================================================
+   主渲染
+   ============================================================ */
+async function render() {
+  showLoading(true);
+  try {
+    const adcode = path[path.length - 1];
+    let geo, isLeaf = false;
+    try {
+      geo = await AppData.loadGeoJson(adcode);
+    } catch (e) {
+      if (path.length >= 2) {
+        try {
+          const parentGeo = await AppData.loadGeoJson(path[path.length - 2]);
+          const f = (parentGeo.features || []).find(x =>
+            String(x.properties.adcode) === String(adcode));
+          if (f) {
+            geo = { type: 'FeatureCollection', features: [f] };
+            isLeaf = true;
+          } else { throw e; }
+        } catch (e2) {
+          // 完全无 GeoJSON 的节点（如村/单位）：进入纯实景模式
+          geo = null;
+          isLeaf = true;
+        }
+      } else { throw e; }
+    }
+    _currentGeo = geo; _currentIsLeaf = isLeaf;
+    _currentUserNode = AppData.findUserNodeByAdcode(DATA, adcode);
+
+    renderBreadcrumb();
+    renderStats();
+    renderInfo(_currentUserNode, adcode);
+    renderChildren(geo, isLeaf);
+    renderMetricOptions(geo, isLeaf);
+
+    // 中间区域：行政地图 or 实景地图
+    if (isLeaf) {
+      await renderLeaflet(_currentUserNode, adcode);
+    } else {
+      hideLeaflet();
+      await renderMap(geo, isLeaf);
+    }
+
+    // 抽屉：如果之前打开着，刷新内容
+    if (_drawerOpen) renderDrawer();
+  } catch (e) {
+    console.error(e);
+    alert('加载失败：' + e.message);
+    if (path.length > 1) { path.pop(); pathNames.pop(); await render(); }
+  } finally {
+    showLoading(false);
+  }
+}
+
+/* ============================================================
+   面包屑
+   ============================================================ */
+function renderBreadcrumb() {
+  const el = $('breadcrumb');
+  el.innerHTML = '';
+  pathNames.forEach((name, idx) => {
+    const isLast = idx === pathNames.length - 1;
+    const span = document.createElement('span');
+    span.className = 'crumb' + (isLast ? ' current' : '');
+    span.textContent = name;
+    if (!isLast) {
+      span.onclick = () => {
+        path = path.slice(0, idx + 1);
+        pathNames = pathNames.slice(0, idx + 1);
+        closeDrawer();
+        render();
+      };
+    }
+    el.appendChild(span);
+    if (idx < pathNames.length - 1) {
+      const sep = document.createElement('span');
+      sep.className = 'sep'; sep.textContent = '›';
+      el.appendChild(sep);
+    }
+  });
+  const back = document.createElement('span');
+  back.className = 'back-btn';
+  back.textContent = '← 返回上级';
+  if (path.length > 1) {
+    back.onclick = () => { path.pop(); pathNames.pop(); closeDrawer(); render(); };
+  } else {
+    back.setAttribute('disabled', '');
+  }
+  el.appendChild(back);
+}
+
+/* ============================================================
+   左侧
+   ============================================================ */
+function renderStats() {
+  // 当前路径末尾节点 → 统计其下属各层数量
+  const adcode = path[path.length - 1];
+  const curName = pathNames[pathNames.length - 1];
+  const node = AppData.findUserNodeByAdcode(DATA, adcode);
+
+  // 按相对深度统计（1=直接子，2=孙，...）
+  const counts = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+  function walk(n, depth) {
+    if (!n || !n.children) return;
+    for (const k in n.children) {
+      if (depth <= 7) counts[depth]++;
+      walk(n.children[k], depth + 1);
+    }
+  }
+  if (node) walk(node, 1);
+
+  const curLevel = path.length - 1;          // 0=国
+  const labels = [];
+  for (let d = 1; d <= 4; d++) {
+    labels.push(AppData.LEVEL_NAMES[curLevel + d] || '子项');
+  }
+  // 前 3 个卡片显示精确深度，第 4 个合并第 4 层及更深
+  const c1 = counts[1], c2 = counts[2], c3 = counts[3];
+  const c4 = counts[4] + counts[5] + counts[6] + counts[7];
+  // 标题
+  const total = c1 + c2 + c3 + c4;
+  $('statTitle').textContent = curLevel === 0
+    ? '全国区域概览'
+    : `${curName} · 下属概览（共 ${total}）`;
+
+  $('statGrid').innerHTML = `
+    <div class="stat-card"><span class="num">${c1}</span><div class="label">${U.escapeHtml(labels[0])}</div></div>
+    <div class="stat-card"><span class="num">${c2}</span><div class="label">${U.escapeHtml(labels[1])}</div></div>
+    <div class="stat-card"><span class="num">${c3}</span><div class="label">${U.escapeHtml(labels[2])}</div></div>
+    <div class="stat-card"><span class="num">${c4}</span><div class="label">${U.escapeHtml(labels[3])}${counts[5] || counts[6] || counts[7] ? ' 及以下' : ''}</div></div>
+  `;
+}
+
+function renderInfo(node, adcode) {
+  const el = $('infoList');
+  el.innerHTML = '';
+  const name = pathNames[pathNames.length - 1];
+  const rows = [
+    ['名称', name],
+    ['行政编码', adcode],
+    ['层级', AppData.LEVEL_NAMES[path.length - 1] || ('级 ' + (path.length - 1))]
+  ];
+  if (node) {
+    if (node.lng && node.lat) rows.push(['经纬度', `${node.lng}, ${node.lat}`]);
+    for (const k in (node.info || {})) {
+      if (node.info[k]) rows.push([k, node.info[k]]);
+    }
+  }
+  rows.forEach(([k, v]) => {
+    const li = document.createElement('li');
+    li.innerHTML = `<span class="k">${U.escapeHtml(k)}</span><span class="v">${U.escapeHtml(v)}</span>`;
+    el.appendChild(li);
+  });
+  if (!node || !Object.keys(node.info || {}).length) {
+    const tip = document.createElement('li');
+    tip.className = 'empty-tip';
+    tip.textContent = node ? '尚未填写自定义信息' : '该区域未在后台录入';
+    el.appendChild(tip);
+  }
+}
+
+/* ============================================================
+   右侧：下级 + 排行
+   ============================================================ */
+function renderChildren(geo, isLeaf) {
+  const el = $('childList');
+  el.innerHTML = '';
+  if (isLeaf) {
+    const node = _currentUserNode;
+    const kids = node && node.children ? Object.values(node.children) : [];
+    if (!kids.length) {
+      el.innerHTML = '<li class="empty-tip">无下级<br><span style="font-size:12px;opacity:.7">可在后台添加</span></li>';
+      return;
+    }
+    kids.forEach((v, i) => {
+      const li = document.createElement('li');
+      li.innerHTML = `<span class="rank-no">${i + 1}</span>
+        <span class="rank-name">${U.escapeHtml(v.name)}</span>
+        <span class="rank-val" style="color:#ffb84d">▸ 进入</span>`;
+      li.onclick = () => drillTo(v.adcode, v.name);
+      el.appendChild(li);
+    });
+    return;
+  }
+  const feats = (geo && geo.features) || [];
+  if (!feats.length) { el.innerHTML = '<li class="empty-tip">无下级区域</li>'; return; }
+  feats.forEach((f, i) => {
+    const ad = String(f.properties.adcode);
+    const name = f.properties.name;
+    const has = !!AppData.findUserNodeByAdcode(DATA, ad);
+    const li = document.createElement('li');
+    li.innerHTML = `<span class="rank-no">${i + 1}</span>
+      <span class="rank-name">${U.escapeHtml(name)}</span>
+      <span class="rank-val" style="color:${has ? '#7CFC00' : '#5a87b8'}">${has ? '已录入' : '未录入'}</span>`;
+    li.onclick = () => drillTo(ad, name);
+    el.appendChild(li);
+  });
+}
+
+function renderMetricOptions(geo, isLeaf) {
+  const sel = $('metricSelect');
+  const prev = sel.value;
+  const keys = new Set();
+  if (isLeaf) {
+    const node = _currentUserNode;
+    const kids = node && node.children ? Object.values(node.children) : [];
+    kids.forEach(v => {
+      for (const k in (v.info || {})) {
+        if (!isNaN(parseFloat(v.info[k]))) keys.add(k);
+      }
+    });
+  } else {
+    (geo.features || []).forEach(f => {
+      const child = AppData.findUserNodeByAdcode(DATA, String(f.properties.adcode));
+      if (child && child.info) {
+        for (const k in child.info) {
+          if (!isNaN(parseFloat(child.info[k]))) keys.add(k);
+        }
+      }
+    });
+  }
+  sel.innerHTML = '<option value="">— 选择统计字段 —</option>' +
+    [...keys].map(k => `<option value="${U.escapeAttr(k)}">${U.escapeHtml(k)}</option>`).join('');
+  if (prev && keys.has(prev)) sel.value = prev;
+  renderRank();
+}
+
+function renderRank() {
+  const el = $('rankList');
+  el.innerHTML = '';
+  const metric = $('metricSelect').value;
+  if (!metric) { el.innerHTML = '<li class="empty-tip">选择字段后展示排行</li>'; return; }
+  const list = [];
+  if (_currentIsLeaf) {
+    const node = _currentUserNode;
+    const kids = node && node.children ? Object.values(node.children) : [];
+    kids.forEach(v => {
+      const x = parseFloat(v.info && v.info[metric]);
+      if (!isNaN(x)) list.push({ name: v.name, value: x, raw: v.info[metric], adcode: v.adcode });
+    });
+  } else {
+    (_currentGeo.features || []).forEach(f => {
+      const ad = String(f.properties.adcode);
+      const child = AppData.findUserNodeByAdcode(DATA, ad);
+      if (child && child.info && !isNaN(parseFloat(child.info[metric]))) {
+        list.push({ name: f.properties.name, value: parseFloat(child.info[metric]),
+                    raw: child.info[metric], adcode: ad });
+      }
+    });
+  }
+  list.sort((a, b) => b.value - a.value);
+  list.slice(0, 10).forEach((it, i) => {
+    const li = document.createElement('li');
+    li.innerHTML = `<span class="rank-no">${i + 1}</span>
+      <span class="rank-name">${U.escapeHtml(it.name)}</span>
+      <span class="rank-val">${U.escapeHtml(it.raw)}</span>`;
+    li.onclick = () => drillTo(it.adcode, it.name);
+    el.appendChild(li);
+  });
+  if (!list.length) el.innerHTML = '<li class="empty-tip">无可统计的数值</li>';
+}
+
+/* ============================================================
+   行政地图（ECharts）
+   ============================================================ */
+async function renderMap(geo, isLeaf) {
+  const adcode = path[path.length - 1];
+  const mapName = 'm_' + adcode;
+  echarts.registerMap(mapName, geo);
+
+  const metric = $('metricSelect').value;
+  const features = geo.features || [];
+  const data = features.map(f => {
+    const ad = String(f.properties.adcode);
+    const child = AppData.findUserNodeByAdcode(DATA, ad);
+    let value = null;
+    if (child && metric && child.info && !isNaN(parseFloat(child.info[metric])))
+      value = parseFloat(child.info[metric]);
+    return { name: f.properties.name, adcode: ad, value, hasUserData: !!child };
+  });
+  const values = data.map(d => d.value).filter(v => v != null);
+
+  currentChart.setOption({
+    backgroundColor: 'transparent',
+    animation: false,
+    tooltip: {
+      trigger: 'item',
+      backgroundColor: 'rgba(0,30,80,.85)',
+      borderColor: '#00f0ff',
+      textStyle: { color: '#fff' },
+      formatter: p => {
+        const tag = p.data && p.data.hasUserData
+          ? '<span style="color:#7CFC00">●</span> 已录入'
+          : '<span style="color:#666">○</span> 未录入';
+        const val = (p.value != null && !isNaN(p.value) && metric)
+          ? `<br/>${metric}: ${p.value}` : '';
+        return `<b style="color:#00f0ff">${p.name}</b><br/>${tag}${val}`;
+      }
+    },
+    visualMap: values.length ? {
+      left: 20, bottom: 30, min: Math.min(...values), max: Math.max(...values),
+      calculable: true, text: ['高', '低'], textStyle: { color: '#7fb8e8' },
+      inRange: { color: ['#0a3a6e', '#1976d2', '#00bcd4', '#7fffd4', '#ffe75c'] }
+    } : null,
+    geo: {
+      map: mapName, roam: true, zoom: 1.1,
+      itemStyle: {
+        areaColor: 'rgba(0,40,100,.4)',
+        borderColor: 'rgba(0,200,255,.5)', borderWidth: 1,
+        shadowColor: 'rgba(0,200,255,.4)', shadowBlur: 15
+      },
+      emphasis: {
+        itemStyle: { areaColor: 'rgba(0,200,255,.45)', borderColor: '#fff' },
+        label: { color: '#fff', fontSize: 14, fontWeight: 600 }
+      },
+      label: { show: true, color: '#c8e6ff', fontSize: 11 }
+    },
+    series: [{ name: '区域', type: 'map', geoIndex: 0, data }]
+  }, true);
+  currentChart.off('click');
+  currentChart.on('click', async params => {
+    let ad, name;
+    if (params.data && params.data.adcode) { ad = params.data.adcode; name = params.data.name; }
+    else if (params.name) {
+      const f = features.find(x => x.properties.name === params.name);
+      if (f) { ad = String(f.properties.adcode); name = f.properties.name; }
+    }
+    if (!ad) return;
+    await drillTo(ad, name);
+  });
+}
+
+function updateMapMetric(geo) {
+  const metric = $('metricSelect').value;
+  const data = (geo.features || []).map(f => {
+    const ad = String(f.properties.adcode);
+    const child = AppData.findUserNodeByAdcode(DATA, ad);
+    let value = null;
+    if (child && metric && child.info && !isNaN(parseFloat(child.info[metric])))
+      value = parseFloat(child.info[metric]);
+    return { name: f.properties.name, adcode: ad, value, hasUserData: !!child };
+  });
+  const values = data.map(d => d.value).filter(v => v != null);
+  currentChart.setOption({
+    visualMap: values.length ? {
+      left: 20, bottom: 30, min: Math.min(...values), max: Math.max(...values),
+      calculable: true, text: ['高', '低'], textStyle: { color: '#7fb8e8' },
+      inRange: { color: ['#0a3a6e', '#1976d2', '#00bcd4', '#7fffd4', '#ffe75c'] }
+    } : [],
+    series: [{ name: '区域', data }]
+  });
+}
+
+/* ============================================================
+   实景地图（Leaflet + 高德瓦片）
+   ============================================================ */
+async function renderLeaflet(node, adcode) {
+  $('map').style.display = 'none';
+  $('leafletBox').classList.add('show');
+
+  if (!leafletMap) {
+    leafletMap = L.map('leafletBox', {
+      zoomControl: true, attributionControl: true,
+      preferCanvas: true,
+    });
+    // 高德矢量瓦片（GCJ-02，与 DataV 坐标系一致）
+    L.tileLayer(
+      'https://webrd0{s}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x={x}&y={y}&z={z}',
+      {
+        subdomains: '1234', maxZoom: 18, minZoom: 4,
+        attribution: '© 高德地图'
+      }
+    ).addTo(leafletMap);
+  }
+
+  // 移除旧 marker
+  if (leafletMarker) { leafletMap.removeLayer(leafletMarker); leafletMarker = null; }
+  // 移除空提示
+  const old = $('leafletBox').querySelector('.map-empty');
+  if (old) old.remove();
+
+  let lng = node && node.lng ? parseFloat(node.lng) : NaN;
+  let lat = node && node.lat ? parseFloat(node.lat) : NaN;
+
+  // 没有坐标 → 尝试从当前 geo 取 feature.properties.center
+  if ((isNaN(lng) || isNaN(lat)) && _currentGeo && _currentGeo.features) {
+    const self = _currentGeo.features.find(f =>
+      String(f.properties.adcode) === String(adcode));
+    if (self && self.properties.center) {
+      lng = self.properties.center[0];
+      lat = self.properties.center[1];
+    }
+  }
+
+  if (isNaN(lng) || isNaN(lat)) {
+    // 完全没坐标
+    const empty = document.createElement('div');
+    empty.className = 'map-empty';
+    empty.innerHTML = `<div class="ico">📍</div>
+      <div>暂无该位置经纬度</div>
+      <div class="hint">在后台为该节点填写坐标后此处显示实景地图</div>`;
+    $('leafletBox').appendChild(empty);
+    leafletMap.setView([35, 105], 4);
+    setTimeout(() => leafletMap.invalidateSize(), 50);
+    return;
+  }
+
+  const icon = L.divIcon({
+    className: 'pin-marker',
+    html: '<div class="pin-body"></div><div class="pin-dot"></div>',
+    iconSize: [36, 36],
+    iconAnchor: [18, 30]
+  });
+  leafletMarker = L.marker([lat, lng], { icon }).addTo(leafletMap);
+  const popupHtml = `<div style="text-align:center;color:#001;font-weight:600">${U.escapeHtml(pathNames[pathNames.length - 1])}</div>
+    <div style="font-size:11px;color:#666;text-align:center;margin-top:4px">${lng.toFixed(6)}, ${lat.toFixed(6)}</div>`;
+  leafletMarker.bindPopup(popupHtml).openPopup();
+
+  leafletMap.setView([lat, lng], 14);
+  setTimeout(() => leafletMap.invalidateSize(), 80);
+}
+
+function hideLeaflet() {
+  $('leafletBox').classList.remove('show');
+  $('map').style.display = '';
+}
+
+/* ============================================================
+   下钻
+   ============================================================ */
+async function drillTo(adcode, name) {
+  if (path[path.length - 1] === adcode) return;
+  path.push(adcode);
+  pathNames.push(name || adcode);
+  closeDrawer();
+  await render();
+}
+
+/* ============================================================
+   详情抽屉
+   ============================================================ */
+function openDrawer() {
+  _drawerOpen = true;
+  $('drawer').classList.add('open');
+  $('drawerBackdrop').classList.add('show');
+  renderDrawer();
+}
+function closeDrawer() {
+  _drawerOpen = false;
+  $('drawer').classList.remove('open');
+  $('drawerBackdrop').classList.remove('show');
+}
+window.closeDrawer = closeDrawer;
+
+function renderDrawer() {
+  const adcode = path[path.length - 1];
+  const node = _currentUserNode;
+  const name = pathNames[pathNames.length - 1];
+
+  $('drawerTitle').textContent = name;
+  $('drawerLv').textContent = AppData.LEVEL_NAMES[path.length - 1] || ('级 ' + (path.length - 1));
+  $('drawerAd').textContent = adcode;
+  const crumb = pathNames.map((n, i) =>
+    `<span style="${i === pathNames.length - 1 ? 'color:#fff;font-weight:500' : ''}">${U.escapeHtml(n)}</span>`
+  ).join('<span class="sep">›</span>');
+  $('drawerCrumb').innerHTML = crumb;
+
+  // Tabs
+  const cats = (node && node.categories) || {};
+  const catKeys = Object.keys(cats).filter(k => Array.isArray(cats[k]));
+  const tabs = $('drawerTabs');
+  tabs.innerHTML = '';
+  // 基本信息 tab
+  const t0 = document.createElement('button');
+  t0.className = 'drawer-tab' + (_currentTab === '__info__' ? ' active' : '');
+  t0.innerHTML = `📋 基本信息`;
+  t0.onclick = () => { _currentTab = '__info__'; renderDrawer(); };
+  tabs.appendChild(t0);
+  // 各分类 tab
+  catKeys.forEach(k => {
+    const n = (cats[k] || []).length;
+    const t = document.createElement('button');
+    t.className = 'drawer-tab' + (_currentTab === k ? ' active' : '') + (n ? '' : ' empty');
+    t.innerHTML = `${U.escapeHtml(k)} <span class="count">${n}</span>`;
+    t.onclick = () => { _currentTab = k; renderDrawer(); };
+    tabs.appendChild(t);
+  });
+
+  // 如果当前 tab 不在新分类列表里，回退到基本信息
+  if (_currentTab !== '__info__' && !catKeys.includes(_currentTab)) {
+    _currentTab = '__info__';
+  }
+
+  // Body
+  const body = $('drawerBody');
+  body.innerHTML = '';
+  if (_currentTab === '__info__') {
+    renderDrawerInfoTab(body, node, adcode);
+  } else {
+    renderDrawerCatTab(body, cats[_currentTab] || []);
+  }
+}
+
+function renderDrawerInfoTab(body, node, adcode) {
+  // 信息卡片网格
+  const cards = [];
+  cards.push({ k: '名称', v: pathNames[pathNames.length - 1] });
+  cards.push({ k: '行政编码', v: adcode });
+  cards.push({ k: '层级', v: AppData.LEVEL_NAMES[path.length - 1] || ('级 ' + (path.length - 1)) });
+  if (node && node.lng && node.lat) cards.push({ k: '经纬度', v: `${node.lng}, ${node.lat}` });
+  if (node && node.info) {
+    for (const k in node.info) {
+      if (node.info[k]) cards.push({ k, v: node.info[k], long: String(node.info[k]).length > 20 });
+    }
+  }
+  const grid = document.createElement('div');
+  grid.className = 'info-cards';
+  cards.forEach(c => {
+    const card = document.createElement('div');
+    card.className = 'info-card' + (c.long ? ' long' : '');
+    card.innerHTML = `<div class="ic-k">${U.escapeHtml(c.k)}</div>
+      <div class="ic-v">${U.escapeHtml(c.v)}</div>`;
+    if (c.long) card.style.gridColumn = 'span 2';
+    grid.appendChild(card);
+  });
+  body.appendChild(grid);
+
+  // 节点自身照片（如果有）
+  if (node && node.photos && node.photos.length) {
+    const wrap = document.createElement('div');
+    wrap.className = 'entry-card';
+    wrap.innerHTML = `<h4>照片 (${node.photos.length})</h4><div class="photos"></div>`;
+    const photos = wrap.querySelector('.photos');
+    node.photos.forEach((ref, i) => {
+      const img = document.createElement('img');
+      img.src = AppPhotos.photoUrl(ref);
+      img.loading = 'lazy';
+      img.onclick = () => openLightbox(node.photos, i);
+      photos.appendChild(img);
+    });
+    body.appendChild(wrap);
+  }
+
+  if (cards.length <= 3) {
+    const tip = document.createElement('div');
+    tip.className = 'drawer-empty';
+    tip.innerHTML = `<div class="ico">📝</div>
+      该节点尚未在后台录入更多信息<br>
+      <a href="/admin" target="_blank">→ 去后台编辑</a>`;
+    body.appendChild(tip);
+  }
+}
+
+function renderDrawerCatTab(body, items) {
+  if (!items.length) {
+    body.innerHTML = `<div class="drawer-empty">
+      <div class="ico">📭</div>
+      该分类下暂无内容<br>
+      <a href="/admin" target="_blank">→ 去后台添加</a>
+    </div>`;
+    return;
+  }
+  const list = document.createElement('div');
+  list.className = 'entry-list';
+  items.forEach((it, idx) => {
+    const card = document.createElement('div');
+    card.className = 'entry-card';
+    let html = '';
+    if (it.title) html += `<h4>${U.escapeHtml(it.title)}</h4>`;
+    if (it.content) html += `<p>${U.escapeHtml(it.content)}</p>`;
+    if (it.photos && it.photos.length) {
+      html += `<div class="photos" data-idx="${idx}"></div>`;
+    }
+    card.innerHTML = html;
+    list.appendChild(card);
+  });
+  body.appendChild(list);
+
+  items.forEach((it, idx) => {
+    if (!it.photos || !it.photos.length) return;
+    const grid = list.querySelector(`.photos[data-idx="${idx}"]`);
+    it.photos.forEach((ref, p) => {
+      const img = document.createElement('img');
+      img.src = AppPhotos.photoUrl(ref);
+      img.loading = 'lazy';
+      img.onclick = () => openLightbox(it.photos, p);
+      grid.appendChild(img);
+    });
+  });
+}
+
+/* ============================================================
+   Lightbox
+   ============================================================ */
+function openLightbox(photos, idx) {
+  _lightbox = { photos, idx }; renderLightbox();
+  $('lightbox').classList.add('show');
+}
+function renderLightbox() {
+  if (!_lightbox) return;
+  const { photos, idx } = _lightbox;
+  $('lightboxImg').src = AppPhotos.photoUrl(photos[idx]);
+  const meta = photos[idx];
+  $('lightboxCaption').textContent =
+    `${(meta && meta.name) || '照片'} · ${idx + 1} / ${photos.length}`;
+}
+function closeLightbox() { _lightbox = null; $('lightbox').classList.remove('show'); }
+function navLightbox(d) {
+  if (!_lightbox) return;
+  const n = _lightbox.photos.length;
+  _lightbox.idx = (_lightbox.idx + d + n) % n;
+  renderLightbox();
+}
+window.closeLightbox = closeLightbox;
+window.navLightbox = navLightbox;
+document.addEventListener('keydown', e => {
+  if ($('lightbox').classList.contains('show')) {
+    if (e.key === 'Escape') closeLightbox();
+    else if (e.key === 'ArrowLeft') navLightbox(-1);
+    else if (e.key === 'ArrowRight') navLightbox(1);
+    return;
+  }
+  if (e.key === 'Escape' && _drawerOpen) closeDrawer();
+});
+
+boot();
+</script>
+</body>
+</html>
